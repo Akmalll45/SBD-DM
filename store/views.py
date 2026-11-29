@@ -69,7 +69,16 @@ def _available_payment_methods():
             Payment.Method.MANUAL_TRANSFER,
             Payment.Method.MANUAL_TRANSFER.label,
         ))
+    methods.append((Payment.Method.QRIS, Payment.Method.QRIS.label))
     return methods
+
+
+def _available_guest_payment_methods():
+    return [
+        (method, label)
+        for method, label in _available_payment_methods()
+        if method != Payment.Method.MIDTRANS
+    ]
 
 
 def _safe_next(request):
@@ -618,6 +627,12 @@ def _send_guest_order_email(order, payment):
             f'  Nomor: {settings.BANK_TRANSFER_ACCOUNT_NUMBER}\n'
             f'  Jumlah: Rp {payment.amount:,.0f}\n'.replace(',', '.')
         )
+    elif payment.method == Payment.Method.QRIS:
+        amount = f'{payment.amount:,.0f}'.replace(',', '.')
+        bank_info = (
+            f'\nBayar dengan QRIS Hendra Sport sebesar Rp {amount}.\n'
+            'Pindai QRIS dan unggah bukti pembayaran melalui tautan detail pesanan di bawah.\n'
+        )
 
     items_text = '\n'.join(
         f'  - {item.product_name} (x{item.quantity}) = Rp {item.line_total:,.0f}'.replace(',', '.')
@@ -699,6 +714,7 @@ def guest_checkout(request, slug):
         request.FILES or None,
         initial=initial_data if request.method == 'GET' else None,
         shipping_options=shipping_options,
+        payment_methods=_available_guest_payment_methods(),
     )
 
     guest_ctx = {
@@ -706,6 +722,7 @@ def guest_checkout(request, slug):
         'product': product,
         'site': site,
         'shipping_options': shipping_options,
+        'payment_methods': _available_guest_payment_methods(),
         'sablon_fee': settings.SABLON_FEE,
     }
 
@@ -770,7 +787,7 @@ def guest_checkout(request, slug):
         subtotal = unit_price * quantity
         total = subtotal + shipping_rate
 
-        payment_methods = _available_payment_methods()
+        payment_methods = _available_guest_payment_methods()
         if not payment_methods:
             messages.error(request, 'Belum ada metode pembayaran yang tersedia. Hubungi admin toko.')
             return render(request, 'store/guest_checkout.html', guest_ctx)
@@ -816,20 +833,15 @@ def guest_checkout(request, slug):
                 sablon_roster=uploaded_roster,
             )
 
-            # Buat payment — gunakan metode pertama yang tersedia
-            default_method = payment_methods[0][0]
-            gateway_oid = (
-                new_gateway_order_id(order.pk)
-                if default_method == Payment.Method.MIDTRANS
-                else None
-            )
             payment = Payment.objects.create(
                 order=order,
-                method=Payment.Method.LEGACY if len(payment_methods) > 1 else default_method,
+                method=d['payment_method'],
                 amount=total,
-                gateway_order_id=gateway_oid,
             )
-            record_payment_status(payment, 'Pesanan tamu dibuat.')
+            record_payment_status(
+                payment,
+                f'Pesanan tamu dibuat dengan metode {payment.get_method_display()}.',
+            )
 
         # Kirim email konfirmasi
         _send_guest_order_email(order, payment)
@@ -853,16 +865,16 @@ def guest_checkout(request, slug):
 
 
 def _handle_proof_submission(request, order, allow_legacy=False):
-    """Proses unggah bukti transfer manual; kembalikan (proof_form, submitted_ok)."""
+    """Proses unggah bukti pembayaran manual; kembalikan (proof_form, submitted_ok)."""
     proof_form = PaymentProofForm(request.POST, request.FILES)
     if not proof_form.is_valid():
-        messages.error(request, 'Periksa kembali file bukti transfer yang dipilih.')
+        messages.error(request, 'Periksa kembali file bukti pembayaran yang dipilih.')
         return proof_form, False
 
     allowed_methods = (
-        (Payment.Method.MANUAL_TRANSFER, Payment.Method.LEGACY)
+        (Payment.Method.MANUAL_TRANSFER, Payment.Method.QRIS, Payment.Method.LEGACY)
         if allow_legacy
-        else (Payment.Method.MANUAL_TRANSFER,)
+        else (Payment.Method.MANUAL_TRANSFER, Payment.Method.QRIS)
     )
     with transaction.atomic():
         locked_order = Order.objects.select_for_update().get(pk=order.pk)
@@ -874,15 +886,18 @@ def _handle_proof_submission(request, order, allow_legacy=False):
                 Payment.Status.FAILED,
             )
             or locked_order.status != Order.Status.PENDING
-            or not all((
-                settings.BANK_TRANSFER_NAME,
-                settings.BANK_TRANSFER_ACCOUNT_NAME,
-                settings.BANK_TRANSFER_ACCOUNT_NUMBER,
-            ))
+            or (
+                locked_payment.method != Payment.Method.QRIS
+                and not all((
+                    settings.BANK_TRANSFER_NAME,
+                    settings.BANK_TRANSFER_ACCOUNT_NAME,
+                    settings.BANK_TRANSFER_ACCOUNT_NUMBER,
+                ))
+            )
         ):
             messages.error(
                 request,
-                'Bukti transfer tidak dapat dikirim atau instruksi rekening belum tersedia.',
+                'Bukti pembayaran tidak dapat dikirim atau instruksi pembayaran belum tersedia.',
             )
             return proof_form, False
 
@@ -907,9 +922,9 @@ def _handle_proof_submission(request, order, allow_legacy=False):
             ])
             record_payment_status(
                 locked_payment,
-                'Bukti transfer dikirim dan menunggu verifikasi admin.',
+                'Bukti pembayaran dikirim dan menunggu verifikasi admin.',
             )
-            messages.success(request, 'Bukti transfer terkirim dan menunggu verifikasi admin.')
+            messages.success(request, 'Bukti pembayaran terkirim dan menunggu verifikasi admin.')
             return proof_form, True
         except Exception as exc:
             logger.error(

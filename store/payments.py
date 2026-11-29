@@ -218,7 +218,7 @@ def mark_payment_paid(payment, verified_by=None):
     payment.status = Payment.Status.PAID
     payment.paid_at = payment.paid_at or now
     update_fields = ['status', 'paid_at', 'updated_at']
-    if payment.method == Payment.Method.MANUAL_TRANSFER:
+    if payment.method in (Payment.Method.MANUAL_TRANSFER, Payment.Method.QRIS):
         payment.verified_by = verified_by
         payment.verified_at = now
         update_fields.extend(['verified_by', 'verified_at'])

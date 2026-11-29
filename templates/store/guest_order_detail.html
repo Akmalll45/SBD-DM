@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load humanize %}
+{% load static humanize %}
 
 {% block title %}Pesanan Tamu #{{ order.pk }} | Hendra Sport{% endblock %}
 
@@ -21,14 +21,14 @@
           <h3 style="color: #1d4ed8;">
             <i data-lucide="clock" style="width: 20px;"></i> Menunggu Verifikasi Admin
           </h3>
-          <p>Bukti transfer kamu sudah kami terima dan sedang dalam proses verifikasi oleh admin.</p>
+          <p>Bukti pembayaran kamu sudah kami terima dan sedang dalam proses verifikasi oleh admin.</p>
         </div>
       {% elif payment and payment.status == 'failed' %}
         <div class="checkout-card" style="background: #fef2f2; border-color: #fca5a5; margin-bottom: 20px;">
           <h3 style="color: #b91c1c;">
             <i data-lucide="alert-circle" style="width: 20px;"></i> Verifikasi Pembayaran Ditolak
           </h3>
-          <p>Silakan periksa catatan verifikasi dan unggah ulang bukti transfer di bawah.</p>
+          <p>Silakan periksa catatan verifikasi dan unggah ulang bukti pembayaran di bawah.</p>
         </div>
       {% else %}
         <div class="checkout-card" style="background: #fffbeb; border-color: #fcd34d; margin-bottom: 20px;">
@@ -106,9 +106,31 @@
       </div>
     </div>
 
-    <!-- Instruksi pembayaran & upload bukti transfer -->
+    <!-- Instruksi pembayaran dan unggah bukti -->
     {% if order.status == 'pending' and payment %}
-      {% if payment.method == 'manual_transfer' or payment.method == 'legacy' %}
+      {% if payment.method == 'qris' %}
+        {% if payment.status == 'pending' or payment.status == 'failed' or payment.status == 'awaiting_verification' %}
+          <div class="checkout-card" style="margin-bottom: 16px;">
+            <h3>Bayar dengan QRIS Hendra Sport</h3>
+            <img src="{% static 'images/payments/qris-hendra-sport.png' %}" alt="QRIS resmi Hendra Sport" style="display:block;width:min(100%,420px);height:auto;margin:16px auto;border:1px solid var(--color-border);border-radius:8px;">
+            <div class="receipt-details-grid">
+              <div><small>Total yang harus dibayar</small><strong style="display:block;color:var(--color-accent);font-size:1.15rem;">Rp {{ payment.amount|floatformat:0|intcomma }}</strong></div>
+              <div><small>Metode</small><strong style="display:block;">QRIS Hendra Sport (statis)</strong></div>
+            </div>
+            <p style="margin-top:14px;">Scan QRIS melalui aplikasi pembayaran Anda, masukkan nominal tepat seperti total di atas, lalu selesaikan pembayaran.</p>
+            <p style="font-size:.85rem;color:var(--color-muted);">Pastikan nominal pada bukti transaksi sesuai. Admin akan memeriksa bukti pembayaran sebelum pesanan diproses.</p>
+            {% if payment.status == 'awaiting_verification' %}
+              <p style="color:#1d4ed8;">Bukti pembayaran sudah dikirim dan sedang menunggu verifikasi admin.</p>
+            {% endif %}
+            {% if payment.status == 'failed' and payment.rejection_note %}
+              <p role="alert" style="color:#b91c1c;"><strong>Catatan verifikasi:</strong> {{ payment.rejection_note }}</p>
+            {% endif %}
+            {% if payment.status == 'pending' or payment.status == 'failed' %}
+              {% include 'store/_proof_upload_form.html' %}
+            {% endif %}
+          </div>
+        {% endif %}
+      {% elif payment.method == 'manual_transfer' or payment.method == 'legacy' %}
         {% if payment.status == 'awaiting_verification' %}
           <div class="checkout-card" style="margin-bottom: 16px; background: #eff6ff; border-color: #93c5fd;">
             <h3 style="color: #1d4ed8;"><i data-lucide="clock" style="width: 20px;"></i> Bukti Transfer Sedang Diverifikasi</h3>
@@ -143,7 +165,7 @@
       <i data-lucide="user-plus" style="width: 32px; color: var(--color-accent);"></i>
       <h3 style="margin: 10px 0 6px;">Lacak semua pesanan dengan mudah</h3>
       <p style="color: var(--color-muted); font-size: 0.9rem;">
-        Daftarkan akun gratis untuk melihat riwayat pesanan, upload bukti transfer, dan berbelanja lebih cepat.
+        Daftarkan akun gratis untuk melihat riwayat pesanan, mengunggah bukti pembayaran, dan berbelanja lebih cepat.
       </p>
       <div style="display: flex; gap: 12px; justify-content: center; margin-top: 14px;">
         <a href="{% url 'store:register' %}" class="button button--accent">Daftar Akun Gratis</a>

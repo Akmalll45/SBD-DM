@@ -139,14 +139,21 @@ class GuestCheckoutForm(forms.Form):
         }),
     )
     sablon_roster = forms.FileField(required=False, label='Daftar Nama & Nomor Sablon')
+    payment_method = forms.ChoiceField(
+        label='Metode pembayaran',
+        choices=(),
+        widget=forms.RadioSelect,
+    )
 
     def __init__(self, *args, **kwargs):
         shipping_options = kwargs.pop('shipping_options', [])
+        payment_methods = kwargs.pop('payment_methods', [])
         super().__init__(*args, **kwargs)
         self.fields['courier'].choices = [
             (code, f'{label} — Rp {amount:,.0f}'.replace(',', '.'))
             for code, label, amount in shipping_options
         ]
+        self.fields['payment_method'].choices = payment_methods
 
 
 class PaymentProofForm(forms.ModelForm):
@@ -182,6 +189,24 @@ class OrderStatusForm(forms.ModelForm):
         payment = getattr(self.instance, 'payment', None)
         if self.instance.status == Order.Status.CANCELLED and status != Order.Status.CANCELLED:
             raise forms.ValidationError('Pesanan yang sudah dibatalkan tidak dapat diaktifkan kembali.')
+        if (
+            payment
+            and payment.method == Payment.Method.QRIS
+            and status in (
+                Order.Status.PAID,
+                Order.Status.PROCESSING,
+                Order.Status.SHIPPED,
+                Order.Status.COMPLETED,
+            )
+            and payment.status != Payment.Status.PAID
+            and (
+                payment.status != Payment.Status.AWAITING_VERIFICATION
+                or not payment.proof
+            )
+        ):
+            raise forms.ValidationError(
+                'Verifikasi bukti dan nominal QRIS sebelum pesanan diproses.'
+            )
         if (
             status == Order.Status.PENDING
             and payment

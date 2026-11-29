@@ -2,7 +2,7 @@
   {% csrf_token %}
   <input type="hidden" name="action" value="submit_proof">
   <div class="form-group">
-    <label for="{{ proof_form.proof.id_for_label }}">Unggah bukti transfer (JPG, PNG, atau PDF; maks. 5 MB) *</label>
+    <label for="{{ proof_form.proof.id_for_label }}">Unggah bukti pembayaran (transfer/QRIS; JPG, PNG, atau PDF, maks. 5 MB) *</label>
     <label class="proof-upload-box" id="proof-dropzone" for="{{ proof_form.proof.id_for_label }}">
       <input
         type="file"
@@ -16,7 +16,7 @@
       <span class="proof-upload-icon" aria-hidden="true">
         <i data-lucide="upload-cloud" style="width:24px;height:24px;"></i>
       </span>
-      <span class="proof-upload-title">Seret &amp; lepas bukti transfer ke sini</span>
+      <span class="proof-upload-title">Seret &amp; lepas bukti pembayaran ke sini</span>
       <span class="proof-upload-hint" id="proof-upload-help">Format JPG, PNG, atau PDF &bull; Ukuran maksimal 5 MB</span>
       <span class="proof-upload-cta">
         <i data-lucide="file-up" style="width:15px;height:15px;"></i>
@@ -26,7 +26,7 @@
 
     <div class="proof-preview-card" id="proof-preview-card" hidden>
       <div class="proof-preview-left">
-        <img class="proof-preview-thumb" id="proof-preview-img" src="" alt="Pratinjau bukti transfer" hidden>
+        <img class="proof-preview-thumb" id="proof-preview-img" src="" alt="Pratinjau bukti pembayaran" hidden>
         <span class="proof-preview-pdf" id="proof-preview-pdf" hidden>PDF</span>
         <div class="proof-preview-meta">
           <span class="proof-preview-name" id="proof-preview-name"></span>
@@ -43,7 +43,7 @@
   </div>
   <button type="submit" class="button button--accent" id="proof-submit-btn" style="min-height:48px;">
     <i data-lucide="send" style="width:16px;height:16px;"></i>
-    <span>Kirim bukti transfer</span>
+    <span>Kirim bukti pembayaran</span>
   </button>
 </form>
 <script>
@@ -99,7 +99,7 @@
       const ext = (file.name.split('.').pop() || '').toLowerCase();
       if (!ALLOWED_EXT.includes(ext)) {
         clearPreview(true);
-        showError('Format file harus JPG, PNG, atau PDF.');
+        showError('Format bukti pembayaran harus JPG, PNG, atau PDF.');
         return;
       }
       if (file.size > MAX_BYTES) {
@@ -162,7 +162,7 @@
     form.addEventListener('submit', function (e) {
       if (!input.files || !input.files.length) {
         e.preventDefault();
-        showError('Silakan pilih file bukti transfer terlebih dahulu.');
+        showError('Silakan pilih file bukti pembayaran terlebih dahulu.');
         input.focus();
         return;
       }

@@ -40,6 +40,8 @@
                       <strong style="display:block;">{{ label }}</strong>
                       {% if method == 'midtrans' %}
                         <small>Bayar melalui Snap Sandbox. QRIS, Virtual Account, dan metode aktif lainnya dipilih pada halaman Midtrans.</small>
+                      {% elif method == 'qris' %}
+                        <small>Scan QRIS Hendra Sport setelah pesanan dibuat, bayar sesuai total, lalu unggah bukti untuk diverifikasi admin.</small>
                       {% else %}
                         <small>Unggah bukti transfer untuk diverifikasi admin sebelum pesanan diproses.</small>
                       {% endif %}

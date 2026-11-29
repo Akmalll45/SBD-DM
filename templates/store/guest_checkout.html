@@ -176,6 +176,26 @@
           </div>
           {% endif %}
 
+          <div class="checkout-card" style="margin-top: 20px;">
+            <h3><i data-lucide="credit-card" style="color: var(--color-accent); width: 22px;"></i> Metode Pembayaran</h3>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              {% for method, label in payment_methods %}
+                <label style="display:flex; align-items:flex-start; gap:12px; padding:16px; border:1px solid var(--color-border); border-radius:var(--radius-sm); cursor:pointer;">
+                  <input type="radio" name="payment_method" value="{{ method }}" {% if form.payment_method.value == method %}checked{% elif not form.payment_method.value and forloop.first %}checked{% endif %} required style="margin-top:4px; accent-color:var(--color-primary);">
+                  <span>
+                    <strong style="display:block;">{{ label }}</strong>
+                    {% if method == 'qris' %}
+                      <small>Scan QRIS Hendra Sport, bayarkan sesuai total pesanan, lalu unggah bukti pembayaran.</small>
+                    {% else %}
+                      <small>Transfer sesuai total pesanan, lalu unggah bukti transfer untuk diverifikasi admin.</small>
+                    {% endif %}
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+            {% if form.payment_method.errors %}<p role="alert" class="form-error">{{ form.payment_method.errors.0 }}</p>{% endif %}
+          </div>
+
           <button type="submit" class="button button--accent" style="width: 100%; min-height: 52px; margin-top: 20px; font-size: 1rem;">
             <i data-lucide="shopping-bag" style="width: 18px;"></i>
             Pesan Sekarang

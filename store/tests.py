@@ -129,6 +129,28 @@ class CheckoutFlowTests(TestCase):
             [Payment.Status.PENDING],
         )
 
+    def test_qris_checkout_uses_order_total_and_displays_payment_instructions(self):
+        CartItem.objects.create(
+            cart=self.cart,
+            product=self.product,
+            variant=self.variant,
+            quantity=1,
+        )
+        self.submit_shipping()
+
+        response = self.client.post(reverse('store:checkout_confirm'), {
+            'payment_method': Payment.Method.QRIS,
+        })
+        order = Order.objects.get(user=self.user)
+        payment = Payment.objects.get(order=order)
+        payment_page = self.client.get(response.url)
+
+        self.assertEqual(payment.method, Payment.Method.QRIS)
+        self.assertEqual(payment.amount, order.total)
+        self.assertContains(payment_page, 'QRIS Hendra Sport')
+        self.assertContains(payment_page, 'Rp 118.000')
+        self.assertContains(payment_page, '/static/images/payments/qris-hendra-sport.png')
+
     def test_all_free_shipping_items_are_charged_zero_shipping(self):
         product, variant = self.make_product(free_shipping=True)
         CartItem.objects.create(
@@ -149,6 +171,7 @@ class CheckoutFlowTests(TestCase):
 
 
 @override_settings(
+    CLOUDINARY_URL='',
     BANK_TRANSFER_NAME='Test Bank',
     BANK_TRANSFER_ACCOUNT_NAME='Hendra Sport',
     BANK_TRANSFER_ACCOUNT_NUMBER='123456',
@@ -232,7 +255,7 @@ class PaymentFlowTests(TestCase):
         )
         self.assertEqual(order_detail.status_code, 200)
         self.assertContains(order_detail, 'Riwayat pembayaran')
-        self.assertContains(order_detail, 'Bukti transfer dikirim dan menunggu verifikasi admin.')
+        self.assertContains(order_detail, 'Bukti pembayaran dikirim dan menunggu verifikasi admin.')
 
         staff = User.objects.create_user(username='staff', password='staff-password', is_staff=True)
         self.client.force_login(staff)
@@ -457,6 +480,178 @@ class PaymentFlowTests(TestCase):
         self.assertEqual(mock_urlopen.call_count, 1)
         self.assertEqual(request_payload['transaction_details']['gross_amount'], 100000)
         self.assertTrue(request.full_url.startswith('https://app.sandbox.midtrans.com/'))
+
+
+@override_settings(
+    CLOUDINARY_URL='',
+    BANK_TRANSFER_NAME='',
+    BANK_TRANSFER_ACCOUNT_NAME='',
+    BANK_TRANSFER_ACCOUNT_NUMBER='',
+)
+class GuestQRISCheckoutTests(TestCase):
+    def setUp(self):
+        category = Category.objects.create(name='Jersey Guest', slug='jersey-guest')
+        self.product = Product.objects.create(
+            category=category,
+            name='Jersey Guest Test',
+            slug='jersey-guest-test',
+            description='Produk checkout tamu',
+            base_price=Decimal('100000'),
+            stock=3,
+        )
+        self.variant = ProductVariant.objects.create(
+            product=self.product,
+            size='M',
+            stock=3,
+        )
+
+    def test_guest_qris_order_uploads_proof_and_requires_staff_verification(self):
+        temporary_media = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_media.cleanup)
+        settings_override = override_settings(PAYMENT_PROOF_ROOT=temporary_media.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+
+        checkout_url = reverse(
+            'store:guest_checkout',
+            kwargs={'slug': self.product.slug},
+        )
+        checkout_page = self.client.get(checkout_url)
+        self.assertContains(checkout_page, 'QRIS Hendra Sport')
+        self.assertContains(checkout_page, 'name="payment_method" value="qris"')
+
+        response = self.client.post(checkout_url, {
+            'full_name': 'Tamu QRIS',
+            'email': 'guest-qris@example.test',
+            'phone': '081234567890',
+            'city': 'Bandung',
+            'address': 'Jl. QRIS No. 1',
+            'courier': 'regular',
+            'quantity': '1',
+            'variant_id': str(self.variant.pk),
+            'payment_method': Payment.Method.QRIS,
+        })
+        order = Order.objects.get(guest_email='guest-qris@example.test')
+        payment = Payment.objects.get(order=order)
+        detail_url = reverse(
+            'store:guest_order_detail',
+            kwargs={'token': order.guest_token},
+        )
+        detail_page = self.client.get(response.url)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(payment.method, Payment.Method.QRIS)
+        self.assertEqual(payment.amount, order.total)
+        self.assertContains(detail_page, 'QRIS Hendra Sport')
+        self.assertContains(detail_page, 'Rp 118.000')
+        self.assertContains(detail_page, '/static/images/payments/qris-hendra-sport.png')
+
+        buyer = User.objects.create_user(username='guest-proof-buyer', password='test-password')
+        staff = User.objects.create_user(
+            username='qris-reviewer',
+            password='staff-password',
+            is_staff=True,
+        )
+        self.client.force_login(buyer)
+        unauthorized = self.client.post(
+            reverse('dashboard:review_payment', kwargs={'payment_id': payment.pk}),
+            {'action': 'approve'},
+        )
+        payment.refresh_from_db()
+        self.assertEqual(unauthorized.status_code, 302)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+
+        self.client.force_login(staff)
+        status_attempt = self.client.post(
+            reverse('dashboard:order_detail', kwargs={'order_id': order.pk}),
+            {
+                'status': Order.Status.PROCESSING,
+                'courier': order.courier,
+                'tracking_number': order.tracking_number,
+            },
+        )
+        self.assertEqual(status_attempt.status_code, 200)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.client.post(
+            reverse('dashboard:review_payment', kwargs={'payment_id': payment.pk}),
+            {'action': 'approve'},
+        )
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+
+        self.client.logout()
+        proof = SimpleUploadedFile(
+            'qris-receipt.pdf',
+            b'%PDF-1.4\nproof',
+            content_type='application/pdf',
+        )
+        proof_response = self.client.post(detail_url, {
+            'action': 'submit_proof',
+            'proof': proof,
+        })
+        payment.refresh_from_db()
+        self.assertEqual(proof_response.status_code, 302)
+        self.assertEqual(payment.status, Payment.Status.AWAITING_VERIFICATION)
+        awaiting_page = self.client.get(detail_url)
+        self.assertContains(awaiting_page, '/static/images/payments/qris-hendra-sport.png')
+        self.assertContains(awaiting_page, 'menunggu verifikasi admin')
+
+        self.client.force_login(staff)
+        approved = self.client.post(
+            reverse('dashboard:review_payment', kwargs={'payment_id': payment.pk}),
+            {'action': 'approve'},
+        )
+        payment.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(approved.status_code, 302)
+        self.assertEqual(payment.status, Payment.Status.PAID)
+        self.assertEqual(payment.verified_by, staff)
+        self.assertEqual(order.status, Order.Status.PROCESSING)
+        self.assertEqual(
+            list(payment.status_history.values_list('status', flat=True)),
+            [
+                Payment.Status.PENDING,
+                Payment.Status.AWAITING_VERIFICATION,
+                Payment.Status.PAID,
+            ],
+        )
+
+    @override_settings(
+        BANK_TRANSFER_NAME='Test Bank',
+        BANK_TRANSFER_ACCOUNT_NAME='Hendra Sport',
+        BANK_TRANSFER_ACCOUNT_NUMBER='123456',
+    )
+    def test_guest_manual_transfer_remains_available(self):
+        checkout_url = reverse(
+            'store:guest_checkout',
+            kwargs={'slug': self.product.slug},
+        )
+        checkout_page = self.client.get(checkout_url)
+        self.assertContains(
+            checkout_page,
+            'name="payment_method" value="manual_transfer"',
+        )
+
+        response = self.client.post(checkout_url, {
+            'full_name': 'Tamu Transfer',
+            'email': 'guest-transfer@example.test',
+            'phone': '081234567890',
+            'city': 'Bandung',
+            'address': 'Jl. Transfer No. 1',
+            'courier': 'regular',
+            'quantity': '1',
+            'variant_id': str(self.variant.pk),
+            'payment_method': Payment.Method.MANUAL_TRANSFER,
+        })
+        payment = Payment.objects.get(
+            order__guest_email='guest-transfer@example.test',
+        )
+        detail_page = self.client.get(response.url)
+
+        self.assertEqual(payment.method, Payment.Method.MANUAL_TRANSFER)
+        self.assertContains(detail_page, 'Test Bank')
+        self.assertContains(detail_page, 'Rp 118.000')
 
 
 class InvoiceTests(TestCase):

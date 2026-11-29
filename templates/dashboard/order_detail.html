@@ -164,9 +164,14 @@
   <p><strong>Status:</strong> {{ order.payment.get_status_display }}</p>
   <p><strong>Metode:</strong> {{ order.payment.get_method_display }}</p>
   <p><strong>Total:</strong> Rp {{ order.payment.amount|floatformat:0|intcomma }}</p>
+  {% if order.payment.method == 'qris' and order.payment.status == 'awaiting_verification' %}
+    <p role="note" style="padding:10px;background:#fffbeb;color:#92400e;border:1px solid #fcd34d;">
+      QRIS statis: cocokkan nominal pada bukti pembayaran dengan total tagihan sebelum mengonfirmasi lunas.
+    </p>
+  {% endif %}
   {% if order.payment.gateway_order_id %}<p><strong>Referensi:</strong> {{ order.payment.gateway_order_id }}</p>{% endif %}
   {% if order.payment.proof %}
-    <a class="btn-admin btn-admin--outline btn-admin--sm" href="{% url 'store:payment_proof_file' order.id %}">Unduh bukti transfer</a>
+    <a class="btn-admin btn-admin--outline btn-admin--sm" href="{% url 'store:payment_proof_file' order.id %}">Unduh bukti pembayaran</a>
   {% endif %}
   {% for event in order.payment.status_history.all %}
     <div style="padding:8px 0;border-bottom:1px solid var(--admin-border);">
@@ -187,13 +192,15 @@
         </form>
       {% endif %}
 
-      <form method="post" action="{% url 'dashboard:review_payment' order.payment.id %}">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="approve">
-        <button type="submit" class="btn-admin btn-admin--accent btn-admin--sm" style="width:100%; justify-content:center;" onclick="return confirm('Tandai pembayaran pesanan ini sebagai LUNAS? Total pendapatan toko akan langsung diperbarui.');">
-          <i data-lucide="check-circle" style="width:14px;"></i> Tandai Lunas (Verifikasi Manual)
-        </button>
-      </form>
+      {% if order.payment.method != 'qris' or order.payment.status == 'awaiting_verification' %}
+        <form method="post" action="{% url 'dashboard:review_payment' order.payment.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="approve">
+          <button type="submit" class="btn-admin btn-admin--accent btn-admin--sm" style="width:100%; justify-content:center;" onclick="return confirm('Tandai pembayaran pesanan ini sebagai LUNAS? Total pendapatan toko akan langsung diperbarui.');">
+            <i data-lucide="check-circle" style="width:14px;"></i> Tandai Lunas (Verifikasi Manual)
+          </button>
+        </form>
+      {% endif %}
     </div>
   {% endif %}
   {% if order.payment.status == 'awaiting_verification' %}
@@ -202,7 +209,7 @@
       <label for="rejection-note-{{ order.payment.id }}">Catatan jika bukti ditolak</label>
       <textarea id="rejection-note-{{ order.payment.id }}" name="rejection_note" class="form-textarea" rows="2" placeholder="Alasan penolakan bukti..."></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;">
-        <button class="btn-admin btn-admin--outline btn-admin--sm" name="action" value="reject" type="submit" style="color:var(--admin-danger); width:100%; justify-content:center;">Tolak bukti transfer</button>
+        <button class="btn-admin btn-admin--outline btn-admin--sm" name="action" value="reject" type="submit" style="color:var(--admin-danger); width:100%; justify-content:center;">Tolak bukti pembayaran</button>
       </div>
     </form>
   {% endif %}

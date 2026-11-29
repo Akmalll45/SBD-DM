@@ -348,6 +348,7 @@ class Payment(models.Model):
     class Method(models.TextChoices):
         MIDTRANS = 'midtrans', 'Midtrans Snap (Sandbox)'
         MANUAL_TRANSFER = 'manual_transfer', 'Transfer Bank Manual'
+        QRIS = 'qris', 'QRIS Hendra Sport'
         LEGACY = 'legacy', 'Pembayaran Pesanan Lama'
 
     class Status(models.TextChoices):

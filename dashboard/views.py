@@ -277,8 +277,20 @@ def review_payment(request, payment_id):
         locked_payment = Payment.objects.select_for_update().get(pk=payment_id)
         locked_order = Order.objects.select_for_update().get(pk=locked_payment.order_id)
         if action == 'approve':
-            mark_payment_paid(locked_payment, verified_by=request.user)
-            messages.success(request, f'Pembayaran pesanan #{locked_order.pk} berhasil diverifikasi LUNAS oleh admin. Pendapatan telah dicatat.')
+            if (
+                locked_payment.method == Payment.Method.QRIS
+                and (
+                    locked_payment.status != Payment.Status.AWAITING_VERIFICATION
+                    or not locked_payment.proof
+                )
+            ):
+                messages.error(
+                    request,
+                    'Unggah bukti QRIS dan pastikan nominalnya sesuai sebelum konfirmasi.',
+                )
+            else:
+                mark_payment_paid(locked_payment, verified_by=request.user)
+                messages.success(request, f'Pembayaran pesanan #{locked_order.pk} berhasil diverifikasi LUNAS oleh admin. Pendapatan telah dicatat.')
         elif action == 'reject':
             locked_payment.status = Payment.Status.FAILED
             locked_payment.verified_by = request.user

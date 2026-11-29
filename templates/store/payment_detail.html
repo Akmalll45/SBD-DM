@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load humanize %}
+{% load static humanize %}
 
 {% block title %}Pembayaran Pesanan #{{ order.id }} | Hendra Sport{% endblock %}
 
@@ -48,10 +48,10 @@
         <h3 style="color:#166534;"><i data-lucide="circle-check" style="width:22px;"></i> Pembayaran Berhasil!</h3>
         <p style="margin-bottom:0;color:#166534;">Pembayaran telah diverifikasi. Pesanan akan dilanjutkan ke proses pemenuhan.</p>
       </div>
-    {% elif payment.status == 'awaiting_verification' %}
+    {% elif payment.status == 'awaiting_verification' and payment.method != 'qris' %}
       <div class="checkout-card" style="background:#eff6ff;margin-bottom:20px;">
-        <h3>Transfer diterima untuk ditinjau</h3>
-        <p>Bukti transfer sudah dikirim. Admin akan memverifikasi pembayaran sebelum pesanan diproses.</p>
+        <h3>Bukti pembayaran diterima untuk ditinjau</h3>
+        <p>Bukti pembayaran sudah dikirim. Admin akan memverifikasi pembayaran sebelum pesanan diproses.</p>
         {% if payment.proof %}<a class="button button--outline" href="{% url 'store:payment_proof_file' order.id %}">Lihat bukti yang dikirim</a>{% endif %}
       </div>
     {% elif payment.status == 'expired' or payment.status == 'cancelled' %}
@@ -106,6 +106,26 @@
           </form>
         {% endif %}
       </div>
+    {% elif payment.method == 'qris' %}
+      <div class="checkout-card" style="margin-bottom:20px;">
+        <h3>Bayar dengan QRIS Hendra Sport</h3>
+        <img src="{% static 'images/payments/qris-hendra-sport.png' %}" alt="QRIS resmi Hendra Sport" style="display:block;width:min(100%,420px);height:auto;margin:16px auto;border:1px solid var(--color-border);border-radius:8px;">
+        <div class="receipt-details-grid">
+          <div><small>Total yang harus dibayar</small><strong style="display:block;color:var(--color-accent);font-size:1.15rem;">Rp {{ payment.amount|floatformat:0|intcomma }}</strong></div>
+          <div><small>Metode</small><strong style="display:block;">QRIS Hendra Sport (statis)</strong></div>
+        </div>
+        {% if payment.status == 'awaiting_verification' %}
+          <p style="margin-top:14px;color:#1d4ed8;">Bukti pembayaran sudah dikirim dan sedang menunggu verifikasi admin.</p>
+        {% endif %}
+        <p>Scan QRIS menggunakan aplikasi pembayaran Anda, masukkan nominal tepat seperti total di atas, lalu selesaikan pembayaran.</p>
+        <p style="font-size:.85rem;color:var(--color-muted);">Karena QRIS ini statis, pastikan nominal pada bukti transaksi sama dengan total pesanan. Pembayaran akan diproses setelah admin memeriksa bukti.</p>
+        {% if payment.status == 'failed' and payment.rejection_note %}
+          <p role="alert" style="color:#b91c1c;"><strong>Catatan verifikasi:</strong> {{ payment.rejection_note }}</p>
+        {% endif %}
+        {% if payment.status == 'pending' or payment.status == 'failed' %}
+          {% include 'store/_proof_upload_form.html' %}
+        {% endif %}
+      </div>
     {% elif payment.method == 'manual_transfer' %}
       <div class="checkout-card" style="margin-bottom:20px;">
         <h3>Transfer Bank Manual</h3>
@@ -146,7 +166,7 @@
       <a class="button button--outline" href="{% url 'store:invoice_pdf' order.id %}">Unduh invoice PDF</a>
       <a class="button button--outline" href="{% url 'accounts:order_detail' order.id %}">Detail &amp; riwayat pesanan</a>
     </div>
-    <p style="margin-top:18px;font-size:.82rem;color:var(--color-muted);">Status pembayaran diperbarui melalui notifikasi Midtrans yang tervalidasi atau verifikasi admin untuk transfer manual.</p>
+    <p style="margin-top:18px;font-size:.82rem;color:var(--color-muted);">Status Midtrans diperbarui melalui notifikasi tervalidasi; pembayaran QRIS dan transfer manual menunggu verifikasi admin.</p>
   </div>
 </section>
 {% endblock %}
